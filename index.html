@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>座席ペア抽選システム</title>
+    <style>
+        /* --- 基本レイアウト --- */
+        body {
+            background-color: #222;
+            color: #fff;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none; /* 文字選択を防ぐ */
+        }
+
+        /* --- メインの抽選画面 --- */
+        #lottery-screen {
+            text-align: center;
+            width: 100%;
+        }
+
+        /* 座席番号の表示 */
+        #display-number {
+            font-size: 200px; /* 文字列が長くなるため少しサイズ調整 */
+            font-weight: bold;
+            color: #00ff00;
+            line-height: 1.2;
+            margin: 0;
+            text-shadow: 0 0 20px rgba(0,255,0,0.3);
+            min-height: 240px;
+        }
+
+        /* 操作説明 */
+        #instruction {
+            font-size: 24px;
+            color: #ddd;
+            margin-bottom: 20px;
+            letter-spacing: 2px;
+        }
+
+        /* --- 控えめなリマインダー --- */
+        #reminder-message {
+            font-size: 18px;
+            color: #888; /* グレーにして目立ちすぎないように */
+            margin-top: 10px;
+            opacity: 0; /* 最初は透明 */
+            transition: opacity 0.5s ease-in; /* ふわっと表示 */
+            font-weight: normal;
+        }
+        /* 表示用クラス */
+        #reminder-message.visible {
+            opacity: 1;
+        }
+
+        /* --- ステータス情報 --- */
+        #status-info {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 16px;
+            color: #555;
+        }
+
+        /* --- アニメーション用クラス --- */
+        .rolling {
+            color: #ffff00 !important; /* 回転中は黄色 */
+            text-shadow: 0 0 15px rgba(255,255,0,0.5) !important;
+        }
+        .finished {
+            color: #ff4444 !important; /* 終了時は赤 */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="lottery-screen">
+        <div id="display-number">Ready</div>
+        
+        <div id="instruction">[Space] または [Enter] で抽選</div>
+
+        <div id="reminder-message">
+            ※番号をメモ、または撮影してください
+        </div>
+    </div>
+
+    <div id="status-info">残りくじ: <span id="remaining-count">-</span> 枚</div>
+
+    <script>
+        // --- 設定データ ---
+        const ROWS = ['A', 'B', 'C', 'D', 'E', 'F'];
+        const COLS = 12; // 1〜12
+        // 除外リスト（ここに含まれる席は生成されない）
+        const EXCLUSIONS = [
+            "A1", "A2",
+            "E1", "E2",
+            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10"
+        ];
+
+        // --- 変数 ---
+        let tickets = [];
+        let isRolling = false;
+        let animationInterval = null;
+
+        // --- 初期化処理 ---
+        window.onload = function() {
+            initTickets();
+            updateRemaining();
+        };
+
+        // --- くじの生成 ---
+        function initTickets() {
+            tickets = [];
+            
+            // 全座席をスキャンして有効なものだけリストに追加
+            for (let r of ROWS) {
+                for (let c = 1; c <= COLS; c++) {
+                    let seat = r + c; // 例: "A1", "C12"
+                    
+                    // 除外リストに含まれていなければ追加
+                    if (!EXCLUSIONS.includes(seat)) {
+                        tickets.push(seat); // 1枚目
+                        tickets.push(seat); // 2枚目（ペア用）
+                    }
+                }
+            }
+
+            // シャッフル（Fisher-Yates）
+            shuffleTickets();
+        }
+
+        function shuffleTickets() {
+            for (let i = tickets.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [tickets[i], tickets[j]] = [tickets[j], tickets[i]];
+            }
+        }
+
+        // --- キー操作の監視 ---
+        document.addEventListener('keydown', function(event) {
+            if (event.code === 'Space' || event.code === 'Enter') {
+                event.preventDefault();
+                toggleLottery();
+            }
+        });
+
+        // --- 抽選アクション ---
+        function toggleLottery() {
+            // くじ切れ確認
+            if (tickets.length === 0 && !isRolling) {
+                return;
+            }
+
+            if (isRolling) {
+                stopRolling();
+            } else {
+                startRolling();
+            }
+        }
+
+        // --- 回転開始 ---
+        function startRolling() {
+            isRolling = true;
+            const display = document.getElementById('display-number');
+            const instruction = document.getElementById('instruction');
+            const reminder = document.getElementById('reminder-message');
+            
+            display.classList.add('rolling');
+            instruction.innerText = "抽選中...";
+            
+            // リマインダーをふわっと消す
+            reminder.classList.remove('visible');
+
+            // アニメーション（ランダムな座席を表示）
+            animationInterval = setInterval(() => {
+                // 演出用に適当な席をランダム生成
+                const r = ROWS[Math.floor(Math.random() * ROWS.length)];
+                const c = Math.floor(Math.random() * COLS) + 1;
+                display.innerText = r + c;
+            }, 50);
+        }
+
+        // --- 回転停止 ---
+        function stopRolling() {
+            isRolling = false;
+            clearInterval(animationInterval);
+
+            const display = document.getElementById('display-number');
+            const instruction = document.getElementById('instruction');
+            const reminder = document.getElementById('reminder-message');
+            
+            // くじを引く
+            const picked = tickets.pop();
+
+            display.classList.remove('rolling');
+            display.innerText = picked;
+            instruction.innerText = picked + " 番の席です";
+            
+            // リマインダーをふわっと表示
+            reminder.classList.add('visible');
+
+            updateRemaining();
+
+            // 終了判定
+            if (tickets.length === 0) {
+                setTimeout(() => {
+                    instruction.innerText = "すべてのくじが終了しました";
+                    display.classList.add('finished');
+                    display.innerText = "End";
+                    reminder.classList.remove('visible');
+                }, 3000);
+            }
+        }
+
+        function updateRemaining() {
+            document.getElementById('remaining-count').innerText = tickets.length;
+        }
+    </script>
+</body>
+</html>
